@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Искандер" />
+  <title>Плов-центр Искандер — Терминал официанта</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #FFFBF5; -webkit-tap-highlight-color: transparent; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="pb-24 text-slate-900 select-none">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-slate-900 text-white px-4 py-3 shadow-md flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-amber-500 flex items-center justify-center text-xl shadow-inner font-bold">🕌</div>
+      <div>
+        <h1 class="font-bold text-base leading-tight">Плов-центр Искандер</h1>
+        <div class="flex items-center gap-1.5 text-xs text-slate-300">
+          <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>
+          <span id="syncText">Подключение...</span>
+        </div>
+      </div>
+    </div>
+    <select id="waiterSelect" class="bg-slate-800 text-amber-300 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-slate-700 outline-none">
+      <option value="Азиз">Оф: Азиз</option>
+      <option value="Дильноза">Оф: Дильноза</option>
+      <option value="Рустам">Оф: Рустам</option>
+      <option value="Марина">Оф: Марина</option>
+    </select>
+  </header>
+
+  <!-- Views Container -->
+  <main class="max-w-md mx-auto px-3 pt-3">
+
+    <!-- TAB 1: HALL & MENU -->
+    <section id="tab-hall" class="space-y-3">
+      <!-- Tables Strip -->
+      <div class="bg-white rounded-2xl p-3 shadow-sm border border-amber-100">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Выберите стол</span>
+          <span id="activeTableBadge" class="text-xs font-bold text-amber-700 bg-amber-100 px-2.5 py-0.5 rounded-full">Стол №1</span>
+        </div>
+        <div id="tablesGrid" class="flex gap-2 overflow-x-auto no-scrollbar pb-1"></div>
+      </div>
+
+      <!-- Search -->
+      <div class="relative">
+        <input id="searchInput" type="text" placeholder="🔍 Быстрый поиск блюда..." class="w-full bg-white border border-amber-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:border-amber-500 shadow-sm" oninput="renderMenu()" />
+      </div>
+
+      <!-- Categories -->
+      <div id="categoryBar" class="flex gap-2 overflow-x-auto no-scrollbar pb-1"></div>
+
+      <!-- Dishes List -->
+      <div id="menuList" class="space-y-2.5 pb-16"></div>
+    </section>
+
+    <!-- TAB 2: ORDERS -->
+    <section id="tab-orders" class="hidden space-y-3 pb-16">
+      <div class="flex items-center justify-between bg-white p-3 rounded-2xl shadow-sm border border-amber-100">
+        <div>
+          <h2 class="font-bold text-base">Активные заказы смены</h2>
+          <p class="text-xs text-slate-500">Обновляются у всех официантов сразу</p>
+        </div>
+        <button onclick="exportCSV()" class="text-xs bg-slate-900 text-white px-3 py-2 rounded-xl font-semibold">📥 Excel/CSV</button>
+      </div>
+      <div id="ordersList" class="space-y-3"></div>
+    </section>
+
+    <!-- TAB 3: MENU & PHOTOS -->
+    <section id="tab-manage" class="hidden space-y-3 pb-16">
+      <div class="bg-white p-4 rounded-2xl shadow-sm border border-amber-100 space-y-3">
+        <h2 class="font-bold text-base">📸 Добавить блюдо с фото</h2>
+        <input id="newTitle" type="text" placeholder="Название блюда (напр. Шашлык из баранины)" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+        <div class="grid grid-cols-2 gap-2">
+          <input id="newPrice" type="number" placeholder="Цена (₽)" class="border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+          <select id="newCat" class="border border-slate-200 rounded-xl px-3 py-2 text-sm bg-white">
+            <option value="Плов">Плов</option>
+            <option value="Супы">Супы</option>
+            <option value="Мангал и Выпечка">Мангал и Выпечка</option>
+            <option value="Салаты">Салаты</option>
+            <option value="Напитки">Напитки</option>
+          </select>
+        </div>
+        <input id="newWeight" type="text" placeholder="Выход / описание (напр. 350 г • С луком)" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+        <div class="flex items-center gap-2">
+          <label class="flex-1 bg-amber-50 border border-amber-300 text-amber-800 text-xs font-bold py-2.5 px-3 rounded-xl text-center cursor-pointer">
+            📷 Сделать фото / Галерея
+            <input id="newPhotoFile" type="file" accept="image/*" class="hidden" onchange="handleNewPhoto(event)" />
+          </label>
+          <span id="photoPreviewStatus" class="text-xs text-slate-500">Без фото</span>
+        </div>
+        <button onclick="addNewDish()" class="w-full bg-amber-600 text-white font-bold py-2.5 rounded-xl shadow">Сохранить в общее меню</button>
+      </div>
+
+      <div id="manageList" class="space-y-2"></div>
+    </section>
+
+    <!-- TAB 4: CRM & SHARE -->
+    <section id="tab-crm" class="hidden space-y-3 pb-16">
+      <div class="bg-white p-4 rounded-2xl shadow-sm border border-amber-100 space-y-3">
+        <h2 class="font-bold text-base">🔗 Передать приложение персоналу</h2>
+        <p class="text-xs text-slate-600">Покажите этот QR-код официанту или отправьте прямую ссылку в рабочий чат. Регистрация не нужна.</p>
+        <div class="flex flex-col items-center py-2">
+          <img id="qrImage" alt="QR" class="w-44 h-44 rounded-xl border p-2 bg-white" />
+        </div>
+        <button onclick="shareAppLink()" class="w-full bg-emerald-600 text-white font-bold py-2.5 rounded-xl text-sm">📲 Скопировать / Отправить ссылку</button>
+        <div class="bg-amber-50 p-3 rounded-xl text-xs text-amber-900 space-y-1">
+          <div class="font-bold">Код синхронизации зала (комната):</div>
+          <div class="flex gap-2">
+            <input id="roomInput" type="text" class="flex-1 border border-amber-300 rounded-lg px-2 py-1 bg-white font-mono text-xs" />
+            <button onclick="saveRoom()" class="bg-slate-900 text-white px-3 py-1 rounded-lg font-semibold">ОК</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white p-4 rounded-2xl shadow-sm border border-amber-100 space-y-3">
+        <h2 class="font-bold text-base">⚙️ Интеграция с кассой / CRM</h2>
+        <select id="crmProvider" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm bg-white" onchange="saveCrmConfig()">
+          <option value="iiko">iikoCloud API (Transport)</option>
+          <option value="rkeeper">R-Keeper 7 XML/REST</option>
+          <option value="poster">Poster POS API</option>
+          <option value="webhook">Универсальный Webhook (1С / Битрикс / Telegram)</option>
+        </select>
+        <input id="crmUrl" type="text" placeholder="URL сервера или Webhook (https://...)" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm" oninput="saveCrmConfig()" />
+        <input id="crmKey" type="password" placeholder="API-ключ / Токен доступа" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm" oninput="saveCrmConfig()" />
+        <div class="text-xs text-slate-500">При нажатии «На кухню и в CRM» заказ синхронизируется между телефонами и отправляет JSON-пакет по указанному ключу.</div>
+        <pre id="crmLog" class="bg-slate-900 text-emerald-400 p-3 rounded-xl text-[11px] overflow-x-auto max-h-40">{ "status": "Готов к отправке пакетов CRM" }</pre>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Floating Cart Bar -->
+  <div id="cartBar" class="hidden fixed bottom-16 left-0 right-0 z-40 px-3">
+    <div class="max-w-md mx-auto bg-slate-900 text-white rounded-2xl p-3 shadow-xl flex items-center justify-between">
+      <div onclick="openCartModal()" class="cursor-pointer">
+        <div id="cartTableLabel" class="text-xs text-amber-400 font-bold">Стол №1</div>
+        <div id="cartSummary" class="text-sm font-extrabold">0 поз. • 0 ₽</div>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="openCartModal()" class="bg-slate-700 px-3 py-2 rounded-xl text-xs font-bold">Чек</button>
+        <button onclick="submitOrder()" class="bg-amber-500 text-slate-950 px-4 py-2 rounded-xl text-xs font-extrabold shadow">На кухню ➜</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cart Modal -->
+  <div id="cartModal" class="hidden fixed inset-0 z-50 bg-black/60 flex items-end justify-center">
+    <div class="bg-white w-full max-w-md rounded-t-3xl p-4 space-y-3 max-h-[82vh] flex flex-col">
+      <div class="flex items-center justify-between border-b pb-2">
+        <h3 id="modalTitle" class="font-bold text-base">Текущий заказ</h3>
+        <button onclick="closeCartModal()" class="text-slate-400 text-xl font-bold px-2">✕</button>
+      </div>
+      <div id="cartItemsList" class="space-y-2 overflow-y-auto flex-1"></div>
+      <input id="orderComment" type="text" placeholder="Комментарий кухне (без лука, поострее, сразу...)" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-sm" />
+      <div class="flex gap-2 pt-1">
+        <button onclick="clearCart()" class="bg-red-50 text-red-600 font-bold px-4 py-3 rounded-xl text-xs">Очистить</button>
+        <button onclick="submitOrder()" class="flex-1 bg-amber-500 text-slate-950 font-extrabold py-3 rounded-xl text-sm shadow">Отправить заказ на кухню</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Navigation -->
+  <nav class="fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-200 px-2 py-1.5">
+    <div class="max-w-md mx-auto grid grid-cols-4 gap-1 text-center">
+      <button onclick="switchTab('hall')" id="nav-hall" class="py-1 text-amber-600 font-bold text-[11px] flex flex-col items-center">
+        <span class="text-lg">🍽️</span><span>Зал / Заказ</span>
+      </button>
+      <button onclick="switchTab('orders')" id="nav-orders" class="py-1 text-slate-400 font-semibold text-[11px] flex flex-col items-center relative">
+        <span class="text-lg">📋</span><span>Заказы</span>
+        <span id="ordersBadge" class="hidden absolute top-0.5 right-5 bg-red-500 text-white text-[10px] font-bold px-1.5 rounded-full">0</span>
+      </button>
+      <button onclick="switchTab('manage')" id="nav-manage" class="py-1 text-slate-400 font-semibold text-[11px] flex flex-col items-center">
+        <span class="text-lg">📸</span><span>Меню и Фото</span>
+      </button>
+      <button onclick="switchTab('crm')" id="nav-crm" class="py-1 text-slate-400 font-semibold text-[11px] flex flex-col items-center">
+        <span class="text-lg">⚙️</span><span>CRM и Доступ</span>
+      </button>
+    </div>
+  </nav>
+
+<script>
+const DEFAULT_MENU = [
+  { id: 'd1', title: 'Плов «Искандер» праздничный', price: 420, cat: 'Плов', weight: '400 г • Говядина, нут, изюм, казы, перепелиное яйцо', stop: false, img: 'https://images.unsplash.com/photo-1631515243349-e0cb75fb8d3a?auto=format&fit=crop&w=400&q=70' },
+  { id: 'd2', title: 'Плов чайханский из баранины', price: 390, cat: 'Плов', weight: '380 г • На курдючном жире с чесноком', stop: false, img: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=400&q=70' },
+  { id: 'd3', title: 'Казы (доп. порция к плову)', price: 190, cat: 'Плов', weight: '60 г • Домашняя конская колбаса', stop: false, img: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=400&q=70' },
+  { id: 'd4', title: 'Шурпа из баранины на кости', price: 340, cat: 'Супы', weight: '400 мл • Наваристый бульон с крупными овощами', stop: false, img: 'https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=400&q=70' },
+  { id: 'd5', title: 'Лагман уйгурский тянутый', price: 360, cat: 'Супы', weight: '420 г • Домашняя лапша, телятина, овощи', stop: false, img: 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=400&q=70' },
+  { id: 'd6', title: 'Самса тандырная с рубленой говядиной', price: 130, cat: 'Мангал и Выпечка', weight: '140 г • Слоеное тесто, кунжут', stop: false, img: 'https://images.unsplash.com/photo-1601050690597-df0568f70950?auto=format&fit=crop&w=400&q=70' },
+  { id: 'd7', title: 'Лепешка узбекская из тандыра', price: 70, cat: 'Мангал и Выпечка', weight: '250 г • Горячая свежая лепешка', stop: false, img: 'https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=400&q=70' },
+  { id: 'd8', title: 'Салат Ачичук (Шакароб)', price: 210, cat: 'Салаты', weight: '200 г • Спелые томаты, тонкий лук, базилик', stop: false, img: 'https://images.unsplash.com/photo-1592417817098-8fd3d9eb14a5?auto=format&fit=crop&w=400&q=70' },
+  { id: 'd9', title: 'Чай Ташкентский с лимоном и мятой (чайник)', price: 240, cat: 'Напитки', weight: '800 мл • Зеленый/черный чай, нават, лимон', stop: false, img: 'https://images.unsplash.com/photo-1576092768241-dec231879fc3?auto=format&fit=crop&w=400&q=70' },
+  { id: 'd10', title: 'Айран домашний с зеленью', price: 120, cat: 'Напитки', weight: '300 мл • Охлажденный', stop: false, img: 'https://images.unsplash.com/photo-1550583724-b2692b85b150?auto=format&fit=crop&w=400&q=70' }
+];
+
+const TABLES = ['№1','№2','№3','№4','№5','№6','№7','№8','№9','№10','№11','№12','С собой'];
+const CATS = ['Все', 'Плов', 'Супы', 'Мангал и Выпечка', 'Салаты', 'Напитки'];
+
+let roomCode = localStorage.getItem('isk_room') || 'iskander-plov-2026';
+let state = JSON.parse(localStorage.getItem('isk_state_' + roomCode) || 'null') || {
+  menu: DEFAULT_MENU,
+  orders: [],
+  updatedAt: Date.now()
+};
+
+let activeTable = '№1';
+let activeCat = 'Все';
+let cart = {}; // { dishId: qty }
+let pendingPhotoData = '';
+let mqttClient = null;
+const clientId = 'isk_' + Math.random().toString(36).slice(2, 9);
+
+function saveState(broadcast = true) {
+  state.updatedAt = Date.now();
+  localStorage.setItem('isk_state_' + roomCode, JSON.stringify(state));
+  if (broadcast && mqttClient && mqttClient.connected) {
+    mqttClient.publish('cafe/iskander/' + roomCode + '/state', JSON.stringify({ sender: clientId, state }), { retain: true, qos: 0 });
+  }
+  renderAll();
+}
+
+function initSync() {
+  document.getElementById('roomInput').value = roomCode;
+  try {
+    mqttClient = mqtt.connect('wss://broker.emqx.io:8084/mqtt', { clientId, clean: true, reconnectPeriod: 3000 });
+    mqttClient.on('connect', () => {
+      document.getElementById('syncDot').className = 'w-2 h-2 rounded-full bg-emerald-400 inline-block';
+      document.getElementById('syncText').innerText = 'Онлайн • Все телефоны синхронны';
+      mqttClient.subscribe('cafe/iskander/' + roomCode + '/state');
+    });
+    mqttClient.on('message', (topic, payload) => {
+      try {
+        const msg = JSON.parse(payload.toString());
+        if (msg.sender !== clientId && msg.state) {
+          state = msg.state;
+          localStorage.setItem('isk_state_' + roomCode, JSON.stringify(state));
+          renderAll();
+        }
+      } catch (e) {}
+    });
+    mqttClient.on('offline', () => {
+      document.getElementById('syncDot').className = 'w-2 h-2 rounded-full bg-amber-400 inline-block';
+      document.getElementById('syncText').innerText = 'Офлайн-режим (сохранено в телефоне)';
+    });
+  } catch (err) {}
+}
+
+function saveRoom() {
+  const val = document.getElementById('roomInput').value.trim();
+  if (!val) return;
+  roomCode = val;
+  localStorage.setItem('isk_room', roomCode);
+  location.reload();
+}
+
+function selectTable(t) {
+  activeTable = t;
+  document.getElementById('activeTableBadge').innerText = t === 'С собой' ? 'С собой' : 'Стол ' + t;
+  renderTables();
+  updateCartBar();
+}
+
+function renderTables() {
+  const grid = document.getElementById('tablesGrid');
+  grid.innerHTML = TABLES.map(t => {
+    const busy = state.orders.some(o => o.table === t && o.status !== 'Оплачен');
+    const isSel = activeTable === t;
+    let cls = isSel
+      ? 'bg-slate-900 text-amber-400 border-slate-900'
+      : busy
+        ? 'bg-red-50 text-red-700 border-red-300'
+        : 'bg-amber-50/60 text-slate-700 border-amber-200';
+    return `<button onclick="selectTable('${t}')" class="shrink-0 px-3.5 py-2 rounded-xl border font-bold text-xs flex flex-col items-center min-w-[58px] ${cls}">
+      <span>${t}</span>
+      <span class="text-[9px] font-normal">${busy ? 'Занят' : 'Своб.'}</span>
+    </button>`;
+  }).join('');
+}
+
+function renderCategories() {
+  const bar = document.getElementById('categoryBar');
+  bar.innerHTML = CATS.map(c => {
+    const active = c === activeCat;
+    return `<button onclick="activeCat='${c}';renderCategories();renderMenu();" class="shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold ${active ? 'bg-amber-500 text-white shadow-sm' : 'bg-white text-slate-600 border border-amber-100'}">${c}</button>`;
+  }).join('');
+}
+
+function changeCart(id, delta) {
+  cart[id] = (cart[id] || 0) + delta;
+  if (cart[id] <= 0) delete cart[id];
+  renderMenu();
+  renderCartModalItems();
+  updateCartBar();
+}
+
+function renderMenu() {
+  const q = (document.getElementById('searchInput').value || '').toLowerCase();
+  const list = document.getElementById('menuList');
+  const items = state.menu.filter(d => {
+    const matchCat = activeCat === 'Все' || d.cat === activeCat;
+    const matchQ = !q || d.title.toLowerCase().includes(q);
+    return matchCat && matchQ;
+  });
+
+  list.innerHTML = items.map(d => {
+    const qty = cart[d.id] || 0;
+    return `<div class="bg-white rounded-2xl p-2.5 shadow-sm border ${d.stop ? 'border-slate-200 opacity-55' : 'border-amber-100'} flex gap-3 items-center">
+      <img src="${d.img || 'https://via.placeholder.com/100?text=Блюдо'}" class="w-20 h-20 rounded-xl object-cover shrink-0 bg-slate-100" />
+      <div class="flex-1 min-w-0">
+        <div class="font-bold text-sm leading-snug text-slate-900">${d.title}</div>
+        <div class="text-[11px] text-slate-500 truncate mt-0.5">${d.weight || d.cat}</div>
+        <div class="flex items-center justify-between mt-2">
+          <span class="font-extrabold text-amber-600 text-sm">${d.price} ₽</span>
+          ${d.stop
+            ? `<span class="text-[11px] font-bold bg-red-100 text-red-700 px-2.5 py-1 rounded-lg">СТОП-ЛИСТ</span>`
+            : qty === 0
+              ? `<button onclick="changeCart('${d.id}', 1)" class="bg-amber-500 active:bg-amber-600 text-white font-bold text-xs px-3.5 py-2 rounded-xl shadow-sm">+ В заказ</button>`
+              : `<div class="flex items-center gap-2 bg-slate-900 text-white rounded-xl px-2 py-1">
+                  <button onclick="changeCart('${d.id}', -1)" class="w-6 h-6 font-extrabold text-amber-400">−</button>
+                  <span class="text-xs font-bold w-4 text-center">${qty}</span>
+                  <button onclick="changeCart('${d.id}', 1)" class="w-6 h-6 font-extrabold text-amber-400">+</button>
+                </div>`
+          }
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function updateCartBar() {
+  const entries = Object.entries(cart);
+  const bar = document.getElementById('cartBar');
+  if (entries.length === 0) {
+    bar.classList.add('hidden');
+    return;
+  }
+  let count = 0, sum = 0;
+  entries.forEach(([id, q]) => {
+    const dish = state.menu.find(x => x.id === id);
+    if (dish) { count += q; sum += dish.price * q; }
+  });
+  bar.classList.remove('hidden');
+  document.getElementById('cartTableLabel').innerText = activeTable === 'С собой' ? 'Заказ С собой' : 'Стол ' + activeTable;
+  document.getElementById('cartSummary').innerText = `${count} порц. • ${sum} ₽`;
+}
+
+function openCartModal() {
+  renderCartModalItems();
+  document.getElementById('modalTitle').innerText = 'Заказ • ' + (activeTable === 'С собой' ? 'С собой' : 'Стол ' + activeTable);
+  document.getElementById('cartModal').classList.remove('hidden');
+}
+function closeCartModal() { document.getElementById('cartModal').classList.add('hidden'); }
+function clearCart() { cart = {}; closeCartModal(); renderMenu(); updateCartBar(); }
+
+function renderCartModalItems() {
+  const box = document.getElementById('cartItemsList');
+  const entries = Object.entries(cart);
+  if (!entries.length) { box.innerHTML = '<p class="text-sm text-slate-400 py-4 text-center">Пусто</p>'; return; }
+  box.innerHTML = entries.map(([id, q]) => {
+    const dish = state.menu.find(x => x.id === id);
+    if (!dish) return '';
+    return `<div class="flex items-center justify-between bg-amber-50/50 p-2.5 rounded-xl">
+      <div class="text-xs font-bold flex-1 pr-2">${dish.title}<div class="text-slate-400 font-normal">${dish.price} ₽ × ${q}</div></div>
+      <div class="flex items-center gap-2 bg-white border rounded-xl px-2 py-1">
+        <button onclick="changeCart('${id}', -1)" class="w-5 font-bold">−</button>
+        <span class="text-xs font-bold">${q}</span>
+        <button onclick="changeCart('${id}', 1)" class="w-5 font-bold">+</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function submitOrder() {
+  const entries = Object.entries(cart);
+  if (!entries.length) return;
+  const waiter = document.getElementById('waiterSelect').value;
+  const comment = document.getElementById('orderComment').value.trim();
+  const items = entries.map(([id, q]) => {
+    const d = state.menu.find(x => x.id === id);
+    return { id, title: d.title, price: d.price, qty: q };
+  });
+  const total = items.reduce((acc, i) => acc + i.price * i.qty, 0);
+
+  // Check if open order exists for same table
+  const existing = state.orders.find(o => o.table === activeTable && o.status !== 'Оплачен');
+  let orderPayload;
+  if (existing && activeTable !== 'С собой') {
+    items.forEach(ni => {
+      const exItem = existing.items.find(ei => ei.id === ni.id);
+      if (exItem) exItem.qty += ni.qty;
+      else existing.items.push(ni);
+    });
+    existing.total = existing.items.reduce((a, i) => a + i.price * i.qty, 0);
+    if (comment) existing.comment = (existing.comment ? existing.comment + '; ' : '') + comment;
+    existing.status = 'На кухне (дозаказ)';
+    orderPayload = existing;
+  } else {
+    orderPayload = {
+      id: 'ORD-' + Date.now().toString().slice(-5),
+      table: activeTable,
+      waiter,
+      items,
+      total,
+      comment,
+      status: 'На кухне',
+      time: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+    };
+    state.orders.unshift(orderPayload);
+  }
+
+  cart = {};
+  document.getElementById('orderComment').value = '';
+  closeCartModal();
+  updateCartBar();
+  saveState(true);
+  sendToCRM(orderPayload);
+  switchTab('orders');
+}
+
+function setOrderStatus(orderId, nextStatus) {
+  const ord = state.orders.find(o => o.id === orderId);
+  if (ord) { ord.status = nextStatus; saveState(true); }
+}
+
+function copyOrderText(orderId) {
+  const o = state.orders.find(x => x.id === orderId);
+  if (!o) return;
+  const lines = o.items.map(i => `• ${i.title} x${i.qty} (${i.price*i.qty}₽)`).join('\n');
+  const txt = `🕌 ИСКАНДЕР | Стол ${o.table} (${o.time})\nОфициант: ${o.waiter}\n${lines}${o.comment ? '\n💬 ' + o.comment : ''}\nИТОГО: ${o.total} ₽`;
+  navigator.clipboard.writeText(txt);
+  alert('Заказ скопирован для отправки повару!');
+}
+
+function renderOrders() {
+  const box = document.getElementById('ordersList');
+  const activeCount = state.orders.filter(o => o.status !== 'Оплачен').length;
+  const badge = document.getElementById('ordersBadge');
+  if (activeCount > 0) { badge.classList.remove('hidden'); badge.innerText = activeCount; }
+  else badge.classList.add('hidden');
+
+  if (!state.orders.length) {
+    box.innerHTML = '<div class="bg-white p-6 rounded-2xl text-center text-sm text-slate-400">Заказов пока нет</div>';
+    return;
+  }
+  box.innerHTML = state.orders.map(o => {
+    const paid = o.status === 'Оплачен';
+    return `<div class="bg-white rounded-2xl p-3.5 shadow-sm border ${paid ? 'border-slate-200 opacity-60' : 'border-amber-200'} space-y-2">
+      <div class="flex items-center justify-between">
+        <div>
+          <span class="font-extrabold text-sm bg-slate-900 text-amber-400 px-2.5 py-0.5 rounded-lg">${o.table}</span>
+          <span class="text-xs text-slate-500 ml-1.5">${o.time} • ${o.waiter}</span>
+        </div>
+        <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${paid ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">${o.status}</span>
+      </div>
+      <div class="text-xs space-y-1 border-t border-b py-2 border-slate-100">
+        ${o.items.map(i => `<div class="flex justify-between"><span>${i.title} <b>×${i.qty}</b></span><span>${i.price * i.qty} ₽</span></div>`).join('')}
+        ${o.comment ? `<div class="text-amber-700 bg-amber-50 px-2 py-1 rounded mt-1">💬 ${o.comment}</div>` : ''}
+      </div>
+      <div class="flex items-center justify-between pt-0.5">
+        <span class="font-extrabold text-sm">Итого: ${o.total} ₽</span>
+        <div class="flex gap-1.5">
+          <button onclick="copyOrderText('${o.id}')" class="text-xs bg-slate-100 px-2.5 py-1.5 rounded-lg font-semibold">📋 Текст</button>
+          ${!paid ? `<button onclick="setOrderStatus('${o.id}', 'Подан')" class="text-xs bg-blue-50 text-blue-700 px-2.5 py-1.5 rounded-lg font-bold">Подан</button>
+          <button onclick="setOrderStatus('${o.id}', 'Оплачен')" class="text-xs bg-emerald-600 text-white px-2.5 py-1.5 rounded-lg font-bold">Оплачен ✓</button>` : ''}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// Photo compression for instant phone-to-phone sync
+function compressImage(file, callback) {
+  const reader = new FileReader();
+  reader.onload = e => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const MAX = 320;
+      let w = img.width, h = img.height;
+      if (w > h && w > MAX) { h *= MAX / w; w = MAX; }
+      else if (h > MAX) { w *= MAX / h; h = MAX; }
+      canvas.width = w; canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      callback(canvas.toDataURL('image/jpeg', 0.68));
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function handleNewPhoto(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  compressImage(file, dataUrl => {
+    pendingPhotoData = dataUrl;
+    document.getElementById('photoPreviewStatus').innerText = 'Фото готово ✓';
+  });
+}
+
+function updateDishPhoto(dishId, event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  compressImage(file, dataUrl => {
+    const d = state.menu.find(x => x.id === dishId);
+    if (d) { d.img = dataUrl; saveState(true); }
+  });
+}
+
+function toggleStop(dishId) {
+  const d = state.menu.find(x => x.id === dishId);
+  if (d) { d.stop = !d.stop; saveState(true); }
+}
+
+function addNewDish() {
+  const title = document.getElementById('newTitle').value.trim();
+  const price = parseInt(document.getElementById('newPrice').value || '0', 10);
+  const cat = document.getElementById('newCat').value;
+  const weight = document.getElementById('newWeight').value.trim();
+  if (!title || !price) { alert('Укажите название и цену'); return; }
+  state.menu.unshift({
+    id: 'd_' + Date.now(),
+    title, price, cat, weight: weight || cat,
+    stop: false,
+    img: pendingPhotoData || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=400&q=70'
+  });
+  document.getElementById('newTitle').value = '';
+  document.getElementById('newPrice').value = '';
+  document.getElementById('newWeight').value = '';
+  pendingPhotoData = '';
+  document.getElementById('photoPreviewStatus').innerText = 'Без фото';
+  saveState(true);
+}
+
+function renderManage() {
+  const box = document.getElementById('manageList');
+  box.innerHTML = state.menu.map(d => `
+    <div class="bg-white p-2.5 rounded-2xl border border-amber-100 flex items-center gap-3">
+      <img src="${d.img}" class="w-14 h-14 rounded-xl object-cover shrink-0 bg-slate-100" />
+      <div class="flex-1 min-w-0">
+        <div class="text-xs font-bold truncate">${d.title}</div>
+        <div class="text-xs text-amber-600 font-bold">${d.price} ₽</div>
+        <label class="inline-block mt-1 text-[11px] text-blue-600 font-semibold cursor-pointer">
+          📷 Сменить фото
+          <input type="file" accept="image/*" class="hidden" onchange="updateDishPhoto('${d.id}', event)" />
+        </label>
+      </div>
+      <button onclick="toggleStop('${d.id}')" class="px-3 py-1.5 rounded-xl text-xs font-bold ${d.stop ? 'bg-red-600 text-white' : 'bg-slate-100 text-slate-700'}">
+        ${d.stop ? 'В СТОПЕ' : 'В наличии'}
+      </button>
+    </div>
+  `).join('');
+}
+
+function saveCrmConfig() {
+  const cfg = {
+    provider: document.getElementById('crmProvider').value,
+    url: document.getElementById('crmUrl').value,
+    key: document.getElementById('crmKey').value
+  };
+  localStorage.setItem('isk_crm', JSON.stringify(cfg));
+}
+
+async function sendToCRM(order) {
+  const cfg = JSON.parse(localStorage.getItem('isk_crm') || '{}');
+  const payload = {
+    source: 'Plov-Center Iskander Mobile POS',
+    provider: cfg.provider || 'iiko',
+    timestamp: new Date().toISOString(),
+    order
+  };
+  document.getElementById('crmLog').innerText = JSON.stringify(payload, null, 2);
+  if (cfg.url && cfg.url.startsWith('http')) {
+    try {
+      await fetch(cfg.url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (cfg.key || '') },
+        body: JSON.stringify(payload)
+      });
+    } catch (e) {}
+  }
+}
+
+function exportCSV() {
+  let csv = '\uFEFFID;Время;Стол;Официант;Блюда;Сумма;Статус\n';
+  state.orders.forEach(o => {
+    const dishes = o.items.map(i => `${i.title} x${i.qty}`).join(', ');
+    csv += `${o.id};${o.time};${o.table};${o.waiter};"${dishes}";${o.total};${o.status}\n`;
+  });
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'iskander_orders.csv';
+  a.click();
+}
+
+function shareAppLink() {
+  const url = window.location.href;
+  if (navigator.share) navigator.share({ title: 'Плов-центр Искандер', url });
+  else { navigator.clipboard.writeText(url); alert('Ссылка скопирована: ' + url); }
+}
+
+function switchTab(tab) {
+  ['hall','orders','manage','crm'].forEach(t => {
+    document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+    document.getElementById('nav-' + t).className = t === tab
+      ? 'py-1 text-amber-600 font-bold text-[11px] flex flex-col items-center relative'
+      : 'py-1 text-slate-400 font-semibold text-[11px] flex flex-col items-center relative';
+  });
+  if (tab === 'crm') {
+    document.getElementById('qrImage').src = 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=' + encodeURIComponent(window.location.href);
+  }
+}
+
+function renderAll() {
+  renderTables();
+  renderCategories();
+  renderMenu();
+  renderOrders();
+  renderManage();
+}
+
+window.onload = () => {
+  const cfg = JSON.parse(localStorage.getItem('isk_crm') || '{}');
+  if (cfg.provider) document.getElementById('crmProvider').value = cfg.provider;
+  if (cfg.url) document.getElementById('crmUrl').value = cfg.url;
+  if (cfg.key) document.getElementById('crmKey').value = cfg.key;
+  renderAll();
+  initSync();
+};
+</script>
+</body>
+</html>
