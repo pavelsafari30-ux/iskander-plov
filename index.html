@@ -117,7 +117,6 @@
 
     .container { max-width: 900px; margin: 0 auto; padding: 12px 14px; }
 
-    /* Mode & Table Bar */
     .order-context-bar {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -166,7 +165,6 @@
       gap: 6px;
     }
 
-    /* Categories */
     .cats-scroll {
       display: flex;
       gap: 8px;
@@ -193,7 +191,6 @@
       border-color: var(--brand-green);
     }
 
-    /* Search */
     .search-input {
       width: 100%;
       padding: 10px 14px;
@@ -206,7 +203,6 @@
       outline: none;
     }
 
-    /* Dishes Grid */
     .dishes-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
@@ -327,7 +323,6 @@
       cursor: pointer;
     }
 
-    /* Tables Grid */
     .tables-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -353,7 +348,6 @@
     .table-num { font-weight: 800; font-size: 16px; }
     .table-meta { font-size: 11.5px; color: var(--text-muted); margin-top: 4px; }
 
-    /* Orders List */
     .order-card {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -380,7 +374,6 @@
     .badge-ready { background: #dcfce7; color: #166534; }
     .badge-crm { background: #dbeafe; color: #1e40af; }
 
-    /* Bottom Navigation */
     .bottom-nav {
       position: fixed;
       bottom: 0;
@@ -424,7 +417,6 @@
       border-radius: 99px;
     }
 
-    /* Buttons & Inputs */
     .btn-primary {
       background: var(--brand-green);
       color: #fff;
@@ -486,7 +478,6 @@
       box-shadow: var(--shadow);
     }
 
-    /* Modals & Lock Screen */
     .overlay {
       position: fixed;
       inset: 0;
@@ -527,7 +518,6 @@
 </head>
 <body>
 
-  <!-- Header -->
   <header class="app-header">
     <div class="brand-box">
       <div class="brand-logo" id="headerLogo">
@@ -551,10 +541,8 @@
 
   <div id="toast" class="toast"></div>
 
-  <!-- Main Content -->
   <main class="container" id="mainView"></main>
 
-  <!-- Bottom Navigation -->
   <nav class="bottom-nav">
     <button class="nav-item active" id="nav-menu" onclick="setTab('menu')">
       <span class="nav-icon">🍲</span>
@@ -575,14 +563,18 @@
     </button>
   </nav>
 
-  <!-- Modal Container -->
   <div id="modalRoot"></div>
 
-  <!-- Optional MQTT for Real-Time Multi-Device Sync (Non-blocking) -->
   <script src="https://unpkg.com/mqtt/dist/mqtt.min.js" async onload="initMqttSync()"></script>
 
   <script>
-    // SVG generator for instant crisp dish fallback images
+    // Clear any stale Service Workers from previous versions
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(function(regs) {
+        for (var i = 0; i < regs.length; i++) { regs[i].unregister(); }
+      }).catch(function() {});
+    }
+
     function makeDishSvg(emoji, bg1, bg2, label) {
       var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="260" viewBox="0 0 400 260">' +
         '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="' + bg1 + '"/><stop offset="100%" stop-color="' + bg2 + '"/></linearGradient></defs>' +
@@ -628,7 +620,6 @@
       'Кабинка 1', 'Кабинка 2', 'VIP Зал', 'Веранда'
     ];
 
-    // Load persisted state safely
     function loadStorage(key, fallback) {
       try {
         var raw = localStorage.getItem(key);
@@ -644,7 +635,7 @@
     var state = {
       tab: 'menu',
       adminUnlocked: false,
-      orderMode: 'table', // 'table' or 'takeaway'
+      orderMode: 'table',
       selectedTable: 'Стол 1',
       takeawayClient: '',
       orderComment: '',
@@ -654,9 +645,9 @@
       menu: loadStorage('isk_menu_v2', DEFAULT_MENU),
       orders: loadStorage('isk_orders_v2', []),
       staff: loadStorage('isk_staff_v2', DEFAULT_STAFF),
-      currentStaffId: localStorage.getItem('isk_curr_staff_v2') || 's1',
-      pin: localStorage.getItem('isk_pin_v2') || '1234',
-      syncRoom: localStorage.getItem('isk_room_v2') || 'iskander-plov-astrakhan-01',
+      currentStaffId: (function(){ try { return localStorage.getItem('isk_curr_staff_v2') || 's1'; } catch(e){ return 's1'; } })(),
+      pin: (function(){ try { return localStorage.getItem('isk_pin_v2') || '1234'; } catch(e){ return '1234'; } })(),
+      syncRoom: 'iskander-plov-astrakhan-01',
       crm: loadStorage('isk_crm_v2', {
         system: 'iiko',
         enabled: false,
@@ -668,6 +659,7 @@
     };
 
     var mqttClient = null;
+    window.__deviceId = 'dev_' + Math.random().toString(36).slice(2, 9);
 
     function showToast(msg) {
       var el = document.getElementById('toast');
@@ -690,6 +682,12 @@
         if (saved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
       } catch (e) {}
     })();
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, function(m) {
+        return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m];
+      });
+    }
 
     function getCurrentWaiter() {
       for (var i = 0; i < state.staff.length; i++) {
@@ -719,13 +717,6 @@
       return false;
     }
 
-    function escapeHtml(str) {
-      return String(str || '').replace(/[&<>"']/g, function(m) {
-        return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m];
-      });
-    }
-
-    // Real-time MQTT Sync across devices
     function initMqttSync() {
       try {
         if (typeof mqtt === 'undefined') return;
@@ -755,13 +746,12 @@
             if (data.orders) { state.orders = data.orders; saveStorage('isk_orders_v2', state.orders); }
             if (data.menu) { state.menu = data.menu; saveStorage('isk_menu_v2', state.menu); }
             if (data.staff) { state.staff = data.staff; saveStorage('isk_staff_v2', state.staff); }
-            if (data.pin) { state.pin = data.pin; localStorage.setItem('isk_pin_v2', state.pin); }
+            if (data.pin) { state.pin = data.pin; try { localStorage.setItem('isk_pin_v2', state.pin); } catch(e){} }
             renderApp();
           } catch (err) {}
         });
       } catch (e) {}
     }
-    window.__deviceId = 'dev_' + Math.random().toString(36).slice(2, 9);
 
     function broadcastSync() {
       try {
@@ -789,6 +779,13 @@
       renderApp();
     }
 
+    function findDish(id) {
+      for (var i = 0; i < state.menu.length; i++) {
+        if (state.menu[i].id === id) return state.menu[i];
+      }
+      return null;
+    }
+
     function getCartTotals() {
       var count = 0, sum = 0;
       for (var id in state.cart) {
@@ -802,13 +799,6 @@
         }
       }
       return { count: count, sum: sum };
-    }
-
-    function findDish(id) {
-      for (var i = 0; i < state.menu.length; i++) {
-        if (state.menu[i].id === id) return state.menu[i];
-      }
-      return null;
     }
 
     function changeCart(id, delta) {
@@ -840,6 +830,38 @@
       if (oBadge) oBadge.textContent = activeOrders;
     }
 
+    // Delegated click handler on mainView & modalRoot so we NEVER have inline quote issues
+    document.addEventListener('click', function(e) {
+      var btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      var act = btn.getAttribute('data-action');
+      var val = btn.getAttribute('data-val');
+      if (act === 'mode') { switchOrderMode(val); }
+      else if (act === 'target-btn') {
+        if (state.orderMode === 'table') setTab('tables');
+        else promptTakeawayName();
+      }
+      else if (act === 'cat') { selectCategory(val); }
+      else if (act === 'cart-add') { changeCart(val, 1); }
+      else if (act === 'cart-sub') { changeCart(val, -1); }
+      else if (act === 'goto-cart') { setTab('cart'); }
+      else if (act === 'pick-table') { pickTable(val); }
+      else if (act === 'add-more-table') { addMoreToTable(val); }
+      else if (act === 'order-ready') { setOrderStatus(val, 'ready'); }
+      else if (act === 'order-close') { setOrderStatus(val, 'closed'); }
+      else if (act === 'select-waiter') { selectWaiter(val); }
+      else if (act === 'toggle-staff') { toggleStaffAccess(val); }
+      else if (act === 'toggle-stop') { toggleDishStop(val); }
+      else if (act === 'del-dish') { deleteDish(val); }
+    });
+
+    function handleImgFallback(imgEl) {
+      var fb = imgEl.getAttribute('data-fb');
+      if (fb && imgEl.src !== fb) {
+        imgEl.src = fb;
+      }
+    }
+
     function renderApp() {
       updateBadges();
       if (checkAccessRevoked()) return;
@@ -864,29 +886,25 @@
       var totals = getCartTotals();
 
       var html = '';
-      // Context Bar
       html += '<div class="order-context-bar">' +
         '<div class="mode-switch">' +
-          '<button class="mode-btn ' + (state.orderMode === 'table' ? 'active' : '') + '" onclick="switchOrderMode('table')">В зале</button>' +
-          '<button class="mode-btn ' + (state.orderMode === 'takeaway' ? 'active' : '') + '" onclick="switchOrderMode('takeaway')">С собой</button>' +
+          '<button class="mode-btn ' + (state.orderMode === 'table' ? 'active' : '') + '" data-action="mode" data-val="table">В зале</button>' +
+          '<button class="mode-btn ' + (state.orderMode === 'takeaway' ? 'active' : '') + '" data-action="mode" data-val="takeaway">С собой</button>' +
         '</div>' +
-        '<button class="table-pill" onclick="' + (state.orderMode === 'table' ? 'setTab('tables')' : 'promptTakeawayName()') + '">' +
+        '<button class="table-pill" data-action="target-btn">' +
           escapeHtml(targetLabel) + (state.orderMode === 'takeaway' && state.takeawayClient ? ' • ' + escapeHtml(state.takeawayClient) : '') + ' ▾' +
         '</button>' +
       '</div>';
 
-      // Categories
       html += '<div class="cats-scroll">';
       for (var c = 0; c < cats.length; c++) {
         var activeCls = state.selectedCat === cats[c] ? ' active' : '';
-        html += '<button class="cat-chip' + activeCls + '" onclick="selectCategory('' + escapeHtml(cats[c]) + '')">' + escapeHtml(cats[c]) + '</button>';
+        html += '<button class="cat-chip' + activeCls + '" data-action="cat" data-val="' + escapeHtml(cats[c]) + '">' + escapeHtml(cats[c]) + '</button>';
       }
       html += '</div>';
 
-      // Search
       html += '<input class="search-input" type="text" placeholder="🔍 Быстрый поиск блюда..." value="' + escapeHtml(state.search) + '" oninput="onSearchInput(this.value)" />';
 
-      // Grid
       html += '<div class="dishes-grid">';
       var q = state.search.trim().toLowerCase();
       var shown = 0;
@@ -900,7 +918,7 @@
 
         html += '<div class="dish-card' + (d.stopped ? ' stopped' : '') + '">' +
           '<div class="dish-img-wrap">' +
-            '<img src="' + escapeHtml(d.img || fb) + '" alt="' + escapeHtml(d.name) + '" loading="lazy" onerror="this.onerror=null;this.src='' + fb + '';" />' +
+            '<img src="' + escapeHtml(d.img || fb) + '" data-fb="' + escapeHtml(fb) + '" alt="' + escapeHtml(d.name) + '" loading="lazy" onerror="handleImgFallback(this)" />' +
             (d.stopped ? '<span class="stop-badge">СТОП-ЛИСТ</span>' : '') +
             (qty > 0 ? '<span class="qty-badge">' + qty + '</span>' : '') +
           '</div>' +
@@ -914,11 +932,11 @@
               (d.stopped
                 ? '<span style="font-size:11.5px;color:var(--brand-red);font-weight:700;">Нет</span>'
                 : (qty === 0
-                    ? '<button class="add-btn" onclick="changeCart('' + d.id + '', 1)">+ В чек</button>'
+                    ? '<button class="add-btn" data-action="cart-add" data-val="' + escapeHtml(d.id) + '">+ В чек</button>'
                     : '<div class="stepper">' +
-                        '<button class="step-btn" onclick="changeCart('' + d.id + '', -1)">−</button>' +
+                        '<button class="step-btn" data-action="cart-sub" data-val="' + escapeHtml(d.id) + '">−</button>' +
                         '<span style="font-weight:800;min-width:18px;text-align:center;">' + qty + '</span>' +
-                        '<button class="step-btn" onclick="changeCart('' + d.id + '', 1)">+</button>' +
+                        '<button class="step-btn" data-action="cart-add" data-val="' + escapeHtml(d.id) + '">+</button>' +
                       '</div>'
                   )
               ) +
@@ -934,7 +952,7 @@
 
       if (totals.count > 0) {
         html += '<div style="position:sticky;bottom:74px;margin-top:14px;z-index:30;">' +
-          '<button class="btn-gold" style="box-shadow:0 6px 20px rgba(0,0,0,0.22);" onclick="setTab('cart')">' +
+          '<button class="btn-gold" style="box-shadow:0 6px 20px rgba(0,0,0,0.22);" data-action="goto-cart">' +
             'Перейти к отправке заказа • ' + totals.count + ' поз. на ' + totals.sum + ' ₽ →' +
           '</button>' +
         '</div>';
@@ -977,8 +995,8 @@
         var tbl = TABLES_LIST[t];
         var busySum = busyMap[tbl] || 0;
         var cls = 'table-card' + (state.selectedTable === tbl ? ' selected' : '') + (busySum > 0 ? ' busy' : '');
-        html += '<div class="' + cls + '" onclick="pickTable('' + tbl + '')">' +
-          '<div class="table-num">' + tbl + '</div>' +
+        html += '<div class="' + cls + '" data-action="pick-table" data-val="' + escapeHtml(tbl) + '">' +
+          '<div class="table-num">' + escapeHtml(tbl) + '</div>' +
           '<div class="table-meta">' + (busySum > 0 ? ('Занят • ' + busySum + ' ₽') : 'Свободен') + '</div>' +
         '</div>';
       }
@@ -1012,7 +1030,7 @@
 
       if (totals.count === 0) {
         html += '<p style="text-align:center;color:var(--text-muted);padding:24px 0;">В чеке пока пусто. Добавьте блюда из меню.</p>' +
-          '<button class="btn-primary" onclick="setTab('menu')">Открыть меню</button></div>';
+          '<button class="btn-primary" onclick="setTab(\'menu\')">Открыть меню</button></div>';
         root.innerHTML = html;
         return;
       }
@@ -1027,9 +1045,9 @@
             '<div style="font-size:12px;color:var(--text-muted);">' + dish.price + ' ₽ × ' + qty + ' = <b>' + (dish.price * qty) + ' ₽</b></div>' +
           '</div>' +
           '<div class="stepper">' +
-            '<button class="step-btn" onclick="changeCart('' + id + '', -1)">−</button>' +
+            '<button class="step-btn" data-action="cart-sub" data-val="' + escapeHtml(id) + '">−</button>' +
             '<span style="font-weight:800;min-width:20px;text-align:center;">' + qty + '</span>' +
-            '<button class="step-btn" onclick="changeCart('' + id + '', 1)">+</button>' +
+            '<button class="step-btn" data-action="cart-add" data-val="' + escapeHtml(id) + '">+</button>' +
           '</div>' +
         '</div>';
       }
@@ -1039,7 +1057,7 @@
         '<div style="display:flex;justify-content:space-between;font-size:18px;font-weight:800;margin:10px 0 14px;">' +
           '<span>Итого к оплате:</span><span>' + totals.sum + ' ₽</span>' +
         '</div>' +
-        '<button class="btn-gold" onclick="submitOrder()">🚀 Отправить заказ на кухню' + (state.crm.enabled ? ' и в ' + state.crm.system : '') + '</button>' +
+        '<button class="btn-gold" onclick="submitOrder()">🚀 Отправить заказ на кухню' + (state.crm.enabled ? ' и в ' + escapeHtml(state.crm.system) : '') + '</button>' +
       '</div></div>';
 
       root.innerHTML = html;
@@ -1093,7 +1111,6 @@
         ? state.selectedTable
         : ('Навынос' + (state.takeawayClient ? ': ' + state.takeawayClient : ''));
 
-      // Append to existing open table order or create new
       var existing = null;
       if (state.orderMode === 'table') {
         for (var i = 0; i < state.orders.length; i++) {
@@ -1178,7 +1195,7 @@
           '<div class="order-head">' +
             '<div>' +
               '<strong style="font-size:16px;">' + escapeHtml(o.target) + '</strong> ' +
-              '<span style="font-size:12px;color:var(--text-muted);">• ' + o.time + ' • ' + escapeHtml(o.waiter) + '</span>' +
+              '<span style="font-size:12px;color:var(--text-muted);">• ' + escapeHtml(o.time) + ' • ' + escapeHtml(o.waiter) + '</span>' +
             '</div>' +
             '<div style="display:flex;gap:5px;align-items:center;">' +
               (o.crmSynced ? '<span class="badge badge-crm">' + escapeHtml(state.crm.system) + '</span>' : '') +
@@ -1203,9 +1220,9 @@
         html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:8px;border-top:1px solid var(--border);">' +
           '<div style="font-size:16px;font-weight:800;">Сумма: ' + o.total + ' ₽</div>' +
           '<div style="display:flex;gap:6px;">' +
-            (o.mode === 'table' ? '<button class="btn-outline" onclick="addMoreToTable('' + escapeHtml(o.target) + '')">+ Дозаказ</button>' : '') +
-            (o.status !== 'ready' ? '<button class="btn-outline" onclick="setOrderStatus('' + o.id + '', 'ready')">Готово</button>' : '') +
-            '<button class="btn-primary" style="width:auto;padding:8px 13px;font-size:12.5px;" onclick="setOrderStatus('' + o.id + '', 'closed')">Оплачен ✓</button>' +
+            (o.mode === 'table' ? '<button class="btn-outline" data-action="add-more-table" data-val="' + escapeHtml(o.target) + '">+ Дозаказ</button>' : '') +
+            (o.status !== 'ready' ? '<button class="btn-outline" data-action="order-ready" data-val="' + escapeHtml(o.id) + '">Готово</button>' : '') +
+            '<button class="btn-primary" style="width:auto;padding:8px 13px;font-size:12.5px;" data-action="order-close" data-val="' + escapeHtml(o.id) + '">Оплачен ✓</button>' +
           '</div>' +
         '</div></div>';
       }
@@ -1232,14 +1249,13 @@
       renderApp();
     }
 
-    // Waiter quick switch
     function openWaiterSwitch() {
       var listHtml = '';
       for (var i = 0; i < state.staff.length; i++) {
         var s = state.staff[i];
         if (!s.active) continue;
         var isCurr = s.id === state.currentStaffId;
-        listHtml += '<button class="' + (isCurr ? 'btn-primary' : 'btn-outline') + '" style="width:100%;margin-bottom:8px;text-align:left;" onclick="selectWaiter('' + s.id + '')">' +
+        listHtml += '<button class="' + (isCurr ? 'btn-primary' : 'btn-outline') + '" style="width:100%;margin-bottom:8px;text-align:left;" data-action="select-waiter" data-val="' + escapeHtml(s.id) + '">' +
           '👤 ' + escapeHtml(s.name) + (isCurr ? ' (Выбран)' : '') +
         '</button>';
       }
@@ -1267,7 +1283,6 @@
       document.getElementById('modalRoot').innerHTML = '';
     }
 
-    // Manager PIN Gate & Panel
     function openAdminTab() {
       if (state.adminUnlocked) {
         closeModal();
@@ -1281,7 +1296,7 @@
             '<div style="font-size:34px;margin-bottom:6px;">🔐</div>' +
             '<h3 style="margin:0 0 6px;">Панель руководителя</h3>' +
             '<p style="font-size:12.5px;color:var(--text-muted);margin:0 0 14px;">Введите 4-значный PIN-код управляющего</p>' +
-            '<input id="pinInputField" class="field" type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="text-align:center;font-size:24px;letter-spacing:10px;font-weight:800;" onkeydown="if(event.key==='Enter')verifyPin()" />' +
+            '<input id="pinInputField" class="field" type="password" inputmode="numeric" maxlength="4" placeholder="••••" style="text-align:center;font-size:24px;letter-spacing:10px;font-weight:800;" onkeydown="if(event.key===\'Enter\')verifyPin()" />' +
             '<button class="btn-primary" onclick="verifyPin()">Войти</button>' +
             '<button class="btn-outline" style="width:100%;margin-top:8px;" onclick="closeModal()">Отмена</button>' +
           '</div>' +
@@ -1306,15 +1321,19 @@
       }
     }
 
+    function exitAdmin() {
+      state.adminUnlocked = false;
+      setTab('menu');
+    }
+
     function renderAdminView(root) {
       if (!state.adminUnlocked) { setTab('menu'); return; }
 
       var html = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">' +
         '<h2 style="margin:0;font-size:19px;">⚙️ Управление «Искандер»</h2>' +
-        '<button class="btn-outline" onclick="state.adminUnlocked=false;setTab('menu')">Выйти 🔒</button>' +
+        '<button class="btn-outline" onclick="exitAdmin()">Выйти 🔒</button>' +
       '</div>';
 
-      // 1. Staff & Remote Access Revocation
       html += '<div class="card-box">' +
         '<h3 style="margin:0 0 6px;font-size:15.5px;">👥 Сотрудники и удалённый доступ</h3>' +
         '<p style="font-size:12px;color:var(--text-muted);margin:0 0 10px;">При увольнении отключите сотрудника — его телефон мгновенно заблокируется.</p>';
@@ -1322,7 +1341,7 @@
         var s = state.staff[i];
         html += '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);">' +
           '<div><b>' + escapeHtml(s.name) + '</b> <span style="font-size:11.5px;color:' + (s.active ? '#16a34a' : 'var(--brand-red)') + ';">• ' + (s.active ? 'Доступ открыт' : 'Заблокирован') + '</span></div>' +
-          '<button class="' + (s.active ? 'btn-danger' : 'btn-outline') + '" onclick="toggleStaffAccess('' + s.id + '')">' +
+          '<button class="' + (s.active ? 'btn-danger' : 'btn-outline') + '" data-action="toggle-staff" data-val="' + escapeHtml(s.id) + '">' +
             (s.active ? 'Отключить доступ' : 'Вернуть доступ') +
           '</button>' +
         '</div>';
@@ -1333,27 +1352,25 @@
         '</div>' +
       '</div>';
 
-      // 2. CRM Integration (iiko / R-Keeper / Poster / Webhook)
       html += '<div class="card-box">' +
         '<h3 style="margin:0 0 8px;font-size:15.5px;">🔗 Синхронизация с CRM по IP-ключу</h3>' +
         '<label style="font-size:12px;color:var(--text-muted);">Кассовая система:</label>' +
-        '<select id="crmSys" class="field" onchange="updateCrmField('system', this.value)">' +
+        '<select id="crmSys" class="field" onchange="updateCrmField(\'system\', this.value)">' +
           '<option value="iiko"' + (state.crm.system === 'iiko' ? ' selected' : '') + '>iiko (iikoFront / iikoTransport)</option>' +
           '<option value="R-Keeper"' + (state.crm.system === 'R-Keeper' ? ' selected' : '') + '>R-Keeper V7 XML/REST</option>' +
           '<option value="Poster"' + (state.crm.system === 'Poster' ? ' selected' : '') + '>Poster POS</option>' +
           '<option value="Webhook"' + (state.crm.system === 'Webhook' ? ' selected' : '') + '>Свой IP-сервер / Webhook</option>' +
         '</select>' +
-        '<input class="field" type="text" placeholder="IP-адрес сервера или URL (напр. 192.168.1.100:8080/api)" value="' + escapeHtml(state.crm.ip) + '" oninput="updateCrmField('ip', this.value)" />' +
-        '<input class="field" type="password" placeholder="API-ключ / Токен авторизации CRM" value="' + escapeHtml(state.crm.apiKey) + '" oninput="updateCrmField('apiKey', this.value)" />' +
+        '<input class="field" type="text" placeholder="IP-адрес сервера или URL (напр. 192.168.1.100:8080/api)" value="' + escapeHtml(state.crm.ip) + '" oninput="updateCrmField(\'ip\', this.value)" />' +
+        '<input class="field" type="password" placeholder="API-ключ / Токен авторизации CRM" value="' + escapeHtml(state.crm.apiKey) + '" oninput="updateCrmField(\'apiKey\', this.value)" />' +
         '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
           '<label style="display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:600;cursor:pointer;">' +
-            '<input type="checkbox" ' + (state.crm.enabled ? 'checked' : '') + ' onchange="updateCrmField('enabled', this.checked)" /> Автоотправка чеков в CRM' +
+            '<input type="checkbox" ' + (state.crm.enabled ? 'checked' : '') + ' onchange="updateCrmField(\'enabled\', this.checked)" /> Автоотправка чеков в CRM' +
           '</label>' +
           '<span style="font-size:11.5px;color:var(--text-muted);">' + escapeHtml(state.crm.lastStatus) + '</span>' +
         '</div>' +
       '</div>';
 
-      // 3. Menu, Stop-List & Dish Photos
       html += '<div class="card-box">' +
         '<h3 style="margin:0 0 8px;font-size:15.5px;">📸 Блюда, фото и стоп-лист</h3>' +
         '<div style="background:var(--surface-alt);padding:10px;border-radius:10px;margin-bottom:10px;">' +
@@ -1374,16 +1391,15 @@
         html += '<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid var(--border);gap:8px;">' +
           '<div style="font-size:13px;"><b>' + escapeHtml(item.name) + '</b> (' + item.price + ' ₽)</div>' +
           '<div style="display:flex;gap:5px;">' +
-            '<button class="btn-outline" onclick="toggleDishStop('' + item.id + '')" style="' + (item.stopped ? 'border-color:var(--brand-red);color:var(--brand-red);' : '') + '">' +
+            '<button class="btn-outline" data-action="toggle-stop" data-val="' + escapeHtml(item.id) + '" style="' + (item.stopped ? 'border-color:var(--brand-red);color:var(--brand-red);' : '') + '">' +
               (item.stopped ? 'Вернуть' : 'В стоп') +
             '</button>' +
-            '<button class="btn-outline" onclick="deleteDish('' + item.id + '')">✕</button>' +
+            '<button class="btn-outline" data-action="del-dish" data-val="' + escapeHtml(item.id) + '">✕</button>' +
           '</div>' +
         '</div>';
       }
       html += '</div>';
 
-      // 4. Security PIN & Sync Room
       html += '<div class="card-box">' +
         '<h3 style="margin:0 0 8px;font-size:15.5px;">🔑 Смена PIN-кода и смена</h3>' +
         '<div style="display:flex;gap:8px;margin-bottom:10px;">' +
@@ -1518,7 +1534,6 @@
       showToast('История закрытых чеков очищена');
     }
 
-    // Immediate startup — guaranteed never to hang on external scripts
     document.addEventListener('DOMContentLoaded', renderApp);
     renderApp();
   </script>
